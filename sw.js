@@ -1,5 +1,5 @@
 /* 온기 플레이어 서비스 워커 — 앱 껍데기만 캐시(오프라인 대비). mp3(중계 Worker)와 외부 라디오는 건드리지 않는다. */
-const CACHE = 'onggi-shell-v25';
+const CACHE = 'onggi-shell-v26';
 const ASSETS = [
   './',
   './index.html',
