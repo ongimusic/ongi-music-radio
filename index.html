@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="온기 플레이어">
-<link rel="stylesheet" href="styles.css?v=22">
+<link rel="stylesheet" href="styles.css?v=23">
 </head>
 <body>
 
@@ -227,6 +227,14 @@
     <p class="foot-term">© 2026 온기 운영자 · 무료 · 지인 한정 배포 · 재배포 금지</p>
     <p class="foot-term">노래는 승인된 구글 계정에만 열립니다 · 라디오 12채널은 로그인 없이 이용</p>
     <p class="foot-links"><a href="privacy.html">개인정보처리방침</a><span aria-hidden="true">·</span><a href="terms.html">이용약관</a></p>
+    <!-- 버전 표시: 누르면 업데이트 내역(버전별 변경 목록)을 연다. 버전 값은 app.js의 CHANGELOG에서 채운다. -->
+    <p class="foot-ver">
+      <button id="versionBtn" class="version-btn" type="button" aria-haspopup="dialog" aria-label="버전 1 · 업데이트 내역 보기">
+        <span class="version-badge" id="versionBadge">버전 1</span>
+        <span class="version-more">업데이트 내역</span>
+        <svg class="ic" aria-hidden="true"><use href="#i-chev"></use></svg>
+      </button>
+    </p>
   </footer>
 
   <!-- ───────── 미니 플레이어 ───────── -->
@@ -378,6 +386,18 @@
     </div>
   </section>
 
+  <!-- ───────── 버전 업데이트 안내 · 업데이트 내역 팝업 ───────── -->
+  <section class="version-modal" id="versionModal" hidden role="dialog" aria-modal="true" aria-labelledby="versionTitle" aria-describedby="versionDesc">
+    <div class="version-card">
+      <button class="icon-btn version-x" id="versionClose" type="button" aria-label="닫기"><svg class="ic"><use href="#i-close"></use></svg></button>
+      <span class="version-kicker" id="versionKicker">업데이트 안내</span>
+      <h2 id="versionTitle">버전 1 업데이트</h2>
+      <p id="versionDesc" class="version-desc">이번 버전에서 달라진 내용이에요.</p>
+      <div id="versionList" class="version-list"></div>
+      <button id="versionOk" class="gold-btn version-ok" type="button">확인</button>
+    </div>
+  </section>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <audio id="audio" preload="none" playsinline></audio>
@@ -385,6 +405,6 @@
 
 <script src="vendor/hls.min.js"></script>
 <script src="vendor/qrcode-generator.js"></script>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>

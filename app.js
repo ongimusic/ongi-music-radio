@@ -22,6 +22,15 @@
     }
   };
 
+  // ── 버전 · 업데이트 내역 ──
+  // 새 버전을 낼 때는 아래 CHANGELOG 맨 앞에 { version, date, items } 항목 하나만 추가한다.
+  // 앱 현재 버전(APP_VERSION)·푸터의 버전 표시·업데이트 안내 팝업이 모두 이 배열 하나를 본다.
+  const CHANGELOG = [
+    { version: 1, date: '2026-12-22', items: ['첫 버전 공개'] }
+  ];
+  const APP_VERSION = CHANGELOG.reduce((m, e) => Math.max(m, e.version), 0);
+  const VERSION_SEEN_KEY = 'versionSeen'; // 사용자가 마지막으로 확인한 버전(숫자)
+
   const audio = $('#audio');
 
   const state = {
@@ -1125,9 +1134,105 @@
   function maybeAutoLoginGuide() {
     const gate = $('#authGate');
     if (loginGuideAutoShown) return;
+    const verModal = $('#versionModal');
+    if (verModal && !verModal.hidden) return; // 업데이트 안내 팝업을 닫은 뒤에 띄운다
     loginGuideAutoShown = true;
     if (auth.session || !gate || gate.hidden || loginGuideSeen()) return;
     openLoginGuide();
+  }
+
+  // ── 버전 표시 · 업데이트 안내 팝업 ──
+  // 로그인 게이트 화면·로그인 후 화면 어느 쪽에서도 boot()에서 로그인 상태와 상관없이 띄운다.
+  //  · 저장된 "이미 본 버전"이 없으면 현재 버전을 팝업 없이 조용히 기록만 한다(첫 방문·버전 1).
+  //  · 저장값보다 현재 버전이 높으면 "버전 N 업데이트" 팝업을 띄우고, 닫으면 본 버전을 저장한다.
+  //  · 푸터의 버전 버튼을 누르면 같은 모달로 전체 업데이트 내역을 연다(이때는 본 버전을 바꾸지 않는다).
+  let versionReturnFocus = null;
+  let versionModalMode = null; // 'notice' | 'history'
+  const changelogNewestFirst = () => CHANGELOG.slice().sort((a, b) => b.version - a.version);
+  const versionLabel = (n) => '버전 ' + n;
+  const versionDateText = (d) => String(d || '').replace(/-/g, '.');
+
+  function renderChangelogGroups(entries, withHead) {
+    return entries.map((e) => {
+      const head = '<div class="version-group-head">'
+        + (withHead ? '<span class="version-badge">' + esc(versionLabel(e.version)) + '</span>' : '')
+        + '<span class="version-date">' + esc(versionDateText(e.date)) + '</span></div>';
+      const items = (e.items || []).map((t) => '<li>' + esc(t) + '</li>').join('');
+      return '<div class="version-group">' + head + '<ul class="version-items">' + items + '</ul></div>';
+    }).join('');
+  }
+
+  function openVersionNotice(unseen) {
+    const modal = $('#versionModal');
+    if (!modal) return;
+    const top = unseen[0];
+    versionModalMode = 'notice';
+    $('#versionKicker').textContent = '업데이트 안내';
+    $('#versionTitle').textContent = versionLabel(top.version) + ' 업데이트';
+    $('#versionDesc').textContent = unseen.length > 1 ? '확인하지 않은 업데이트 내용을 모두 보여 드려요.' : '이번 버전에서 달라진 내용이에요.';
+    $('#versionList').innerHTML = renderChangelogGroups(unseen, unseen.length > 1);
+    $('#versionOk').textContent = '확인';
+    versionReturnFocus = document.activeElement;
+    modal.hidden = false;
+    document.body.classList.add('version-open');
+    const ok = $('#versionOk');
+    if (ok) { try { ok.focus({ preventScroll: true }); } catch (e) { try { ok.focus(); } catch (e2) {} } }
+  }
+
+  function openVersionHistory() {
+    const modal = $('#versionModal');
+    if (!modal) return;
+    versionModalMode = 'history';
+    $('#versionKicker').textContent = '업데이트 내역';
+    $('#versionTitle').textContent = '온기 플레이어 업데이트 내역';
+    $('#versionDesc').textContent = '버전별로 달라진 내용을 모아 두었습니다.';
+    $('#versionList').innerHTML = renderChangelogGroups(changelogNewestFirst(), true);
+    $('#versionOk').textContent = '닫기';
+    versionReturnFocus = document.activeElement;
+    modal.hidden = false;
+    document.body.classList.add('version-open');
+    const ok = $('#versionOk');
+    if (ok) { try { ok.focus({ preventScroll: true }); } catch (e) { try { ok.focus(); } catch (e2) {} } }
+  }
+
+  function closeVersionModal(save) {
+    const modal = $('#versionModal');
+    if (!modal || modal.hidden) return;
+    const wasNotice = versionModalMode === 'notice';
+    modal.hidden = true;
+    versionModalMode = null;
+    document.body.classList.remove('version-open');
+    if (wasNotice && save !== false) store.set(VERSION_SEEN_KEY, APP_VERSION);
+    const back = versionReturnFocus;
+    versionReturnFocus = null;
+    if (back && typeof back.focus === 'function' && document.contains(back)) {
+      try { back.focus({ preventScroll: true }); } catch (e) {}
+    }
+    if (wasNotice) maybeAutoLoginGuide();
+  }
+
+  function initVersionUI() {
+    const badge = $('#versionBadge');
+    if (badge) badge.textContent = versionLabel(APP_VERSION);
+    const btn = $('#versionBtn');
+    if (btn) btn.setAttribute('aria-label', versionLabel(APP_VERSION) + ' · 업데이트 내역 보기');
+
+    const saved = store.get(VERSION_SEEN_KEY, null);
+    const seen = (typeof saved === 'number' && isFinite(saved)) ? saved : null;
+    if (seen == null) {
+      // 처음 온 사람: 지금 버전을 조용히 기록만 한다(팝업 없음).
+      store.set(VERSION_SEEN_KEY, APP_VERSION);
+      return;
+    }
+    if (seen > APP_VERSION) {
+      // 저장값이 현재 버전보다 높으면 현재 버전으로 맞춘다(버전을 되돌릴 때 등).
+      store.set(VERSION_SEEN_KEY, APP_VERSION);
+      return;
+    }
+    if (APP_VERSION > seen) {
+      const unseen = changelogNewestFirst().filter((e) => e.version > seen);
+      if (unseen.length) openVersionNotice(unseen);
+    }
   }
 
   // ── 온기 초대하기 (초대 링크 · QR · 한 번에 보내기) ──
@@ -2472,6 +2577,22 @@
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     });
+    // 버전 표시 · 업데이트 안내 팝업
+    $('#versionBtn').addEventListener('click', openVersionHistory);
+    $('#versionOk').addEventListener('click', () => closeVersionModal(true));
+    $('#versionClose').addEventListener('click', () => closeVersionModal(true));
+    $('#versionModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeVersionModal(true); });
+    document.addEventListener('keydown', (e) => {
+      const modal = $('#versionModal');
+      if (!modal || modal.hidden) return;
+      if (e.key === 'Escape') { e.preventDefault(); closeVersionModal(true); return; }
+      if (e.key !== 'Tab') return;
+      const f = $$('button:not([hidden]), a[href], [tabindex]:not([tabindex="-1"])', modal).filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
     $('#fbText').addEventListener('input', updateFbCount);
     $('#fbForm').addEventListener('submit', submitFeedback);
     $('#adminUsers').addEventListener('click', (e) => {
@@ -2570,6 +2691,7 @@
     // 로그인 세션 확인 → 승인 상태에 맞는 화면(게이트/보관함) 표시
     loadSessionFromStore();
     if (auth.session) await refreshAuth(); else { auth.checked = true; refreshAuthUI(); }
+    initVersionUI(); // 버전 표시·업데이트 안내 팝업 — 로그인 게이트·로그인 후 화면 어느 쪽에서도 로그인 여부와 상관없이 띄운다
     maybeAutoLoginGuide();
 
     // 화면으로 돌아오면 승인 상태와 음원 토큰을 확인한다
