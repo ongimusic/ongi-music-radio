@@ -26,7 +26,6 @@
   // 새 버전을 낼 때는 아래 CHANGELOG 맨 앞에 { version, date, items } 항목 하나만 추가한다.
   // 앱 현재 버전(APP_VERSION)·푸터의 버전 표시·업데이트 안내 팝업이 모두 이 배열 하나를 본다.
   const CHANGELOG = [
-    { version: 2, date: '2026-12-22', items: ['버전 2 시험 항목: 업데이트 안내 팝업 표시 확인'] },
     { version: 1, date: '2026-12-22', items: ['첫 버전 공개'] }
   ];
   const APP_VERSION = CHANGELOG.reduce((m, e) => Math.max(m, e.version), 0);
