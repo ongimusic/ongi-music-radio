@@ -1130,6 +1130,151 @@
     openLoginGuide();
   }
 
+  // ── 온기 초대하기 (초대 링크 · QR · 한 번에 보내기) ──
+  // 로그인 여부와 상관없이 누구나 쓰는 소개용 창. 외부 서비스 없이 vendor/qrcode-generator.js로 QR을 그린다.
+  const INVITE_URL = 'https://ongimusic.github.io/ongi-music-radio/';
+  const INVITE_SHARE_TEXT = 'AI로 만든 노래와 인터넷 라디오를 한곳에서 듣는 온기 플레이어예요.';
+  const INVITE_FILE_NAME = '온기-초대-QR.png';
+  let inviteReturnFocus = null;
+  let inviteCopyTimer = null;
+
+  function renderInviteQr() {
+    const cv = $('#inviteQr');
+    if (!cv || cv.dataset.ready === '1') return;
+    if (typeof qrcode !== 'function') return;
+    try {
+      const qr = qrcode(0, 'M');
+      qr.addData(INVITE_URL);
+      qr.make();
+      const n = qr.getModuleCount();
+      const quiet = 4, scale = 8; // 조용한 여백 4칸 · 모듈당 8px(정수 배율로 또렷하게)
+      const size = (n + quiet * 2) * scale;
+      cv.width = size; cv.height = size;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#000000';
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          if (qr.isDark(r, c)) ctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+        }
+      }
+      cv.dataset.ready = '1';
+    } catch (e) {}
+  }
+
+  function inviteQrBlob() {
+    return new Promise((resolve) => {
+      const cv = $('#inviteQr');
+      if (!cv || cv.dataset.ready !== '1' || typeof cv.toBlob !== 'function') { resolve(null); return; }
+      try { cv.toBlob((b) => resolve(b || null), 'image/png'); } catch (e) { resolve(null); }
+    });
+  }
+
+  function refreshInviteShareButton() {
+    const shareBtn = $('#inviteShare'), copyBtn = $('#inviteCopy');
+    const canShare = typeof navigator.share === 'function';
+    if (shareBtn) shareBtn.hidden = !canShare;
+    // 공유 시트를 못 쓰는 브라우저에서는 '링크 복사'를 주 버튼으로
+    if (copyBtn) copyBtn.className = (canShare ? 'pill-btn' : 'gold-btn') + ' invite-btn';
+  }
+
+  function openInvite() {
+    const modal = $('#inviteModal');
+    if (!modal || !modal.hidden) return;
+    renderInviteQr();
+    refreshInviteShareButton();
+    inviteReturnFocus = document.activeElement;
+    modal.hidden = false;
+    document.body.classList.add('invite-open');
+    const closeBtn = $('#inviteClose');
+    if (closeBtn) { try { closeBtn.focus({ preventScroll: true }); } catch (e) { try { closeBtn.focus(); } catch (e2) {} } }
+  }
+
+  function closeInvite() {
+    const modal = $('#inviteModal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    document.body.classList.remove('invite-open');
+    const back = inviteReturnFocus;
+    inviteReturnFocus = null;
+    if (back && typeof back.focus === 'function' && document.contains(back)) {
+      try { back.focus({ preventScroll: true }); } catch (e) {}
+    }
+  }
+
+  async function copyInviteLink() {
+    let ok = false;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(INVITE_URL);
+        ok = true;
+      }
+    } catch (e) {}
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = INVITE_URL;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';
+        document.body.appendChild(ta);
+        ta.focus(); ta.select(); ta.setSelectionRange(0, INVITE_URL.length);
+        ok = document.execCommand('copy');
+        ta.remove();
+      } catch (e) {}
+    }
+    if (!ok) { toast('복사하지 못했어요. 링크를 길게 눌러 복사해 주세요'); return; }
+    const btn = $('#inviteCopy');
+    if (btn) {
+      const label = btn.dataset.label || btn.textContent;
+      btn.dataset.label = label;
+      btn.textContent = '복사했어요 ✓';
+      clearTimeout(inviteCopyTimer);
+      inviteCopyTimer = setTimeout(() => { btn.textContent = label; }, 2200);
+    }
+    toast('초대 링크를 복사했어요');
+  }
+
+  async function saveInviteQr() {
+    renderInviteQr();
+    const blob = await inviteQrBlob();
+    if (!blob) { toast('QR 이미지를 만들지 못했어요'); return; }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = INVITE_FILE_NAME;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) {} }, 3000);
+    toast('QR 이미지를 저장했어요');
+  }
+
+  async function shareInvite() {
+    if (typeof navigator.share !== 'function') return;
+    renderInviteQr();
+    let file = null;
+    try {
+      const blob = await inviteQrBlob();
+      if (blob && typeof File === 'function') {
+        const f = new File([blob], INVITE_FILE_NAME, { type: 'image/png' });
+        if (!navigator.canShare || navigator.canShare({ files: [f] })) file = f;
+      }
+    } catch (e) { file = null; }
+    try {
+      if (file) {
+        // QR 이미지와 링크를 한 번에: 공유 시트에 사진 + 글(링크)이 함께 담긴다.
+        await navigator.share({ files: [file], title: '온기 플레이어', text: INVITE_SHARE_TEXT + '\n' + INVITE_URL });
+      } else {
+        await navigator.share({ title: '온기 플레이어', text: INVITE_SHARE_TEXT, url: INVITE_URL });
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      if (file) {
+        // 이미지 첨부가 막히는 공유 대상이면 링크만이라도 공유 시트로 보낸다.
+        try { await navigator.share({ title: '온기 플레이어', text: INVITE_SHARE_TEXT, url: INVITE_URL }); return; }
+        catch (err2) { if (err2 && err2.name === 'AbortError') return; }
+      }
+      toast('공유 창을 열지 못했어요. 링크 복사나 QR 저장을 이용해 주세요');
+    }
+  }
+
   // ── Google Identity Services ──
   function loadGsi() {
     if (window.google && window.google.accounts && window.google.accounts.id) return Promise.resolve(true);
@@ -2175,6 +2320,25 @@
       const b = e.target.closest('[data-act="restore"]'); if (!b) return;
       const item = b.closest('.trash-item'); if (!item) return;
       restoreSong(item.dataset.song);
+    });
+
+    // 온기 초대하기 (상단 버튼 · 링크 복사 · QR 저장 · 한 번에 보내기)
+    $('#btnInvite').addEventListener('click', openInvite);
+    $('#inviteClose').addEventListener('click', closeInvite);
+    $('#inviteModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeInvite(); });
+    $('#inviteCopy').addEventListener('click', copyInviteLink);
+    $('#inviteSaveQr').addEventListener('click', saveInviteQr);
+    $('#inviteShare').addEventListener('click', shareInvite);
+    document.addEventListener('keydown', (e) => {
+      const modal = $('#inviteModal');
+      if (!modal || modal.hidden) return;
+      if (e.key === 'Escape') { e.preventDefault(); closeInvite(); return; }
+      if (e.key !== 'Tab') return;
+      const f = $$('button:not([hidden]), a[href], [tabindex]:not([tabindex="-1"])', modal).filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     });
 
     // 하단 탭

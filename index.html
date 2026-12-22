@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="온기 플레이어">
-<link rel="stylesheet" href="styles.css?v=21">
+<link rel="stylesheet" href="styles.css?v=22">
 </head>
 <body>
 
@@ -31,6 +31,7 @@
   <symbol id="i-lib" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14.5v-5M8 18V6M12 15.2V8.8M16 19.5V4.5M20 14.5v-5"/></g></symbol>
   <symbol id="i-radio" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="13.5" r="2.4"/><path d="M7.3 9.2a6.6 6.6 0 019.4 0M4.6 6.4a10.5 10.5 0 0114.8 0"/></g></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/></g></symbol>
   <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 18.2a2.6 2.6 0 11-1.6-2.4V6.4l9-1.8v9.8a2.6 2.6 0 11-1.6-2.4V7.6L9 8.8z"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5.5l6.5 6.5L9 18.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-retry" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.6v4.2h-4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -59,9 +60,14 @@
           <p>노래 보관함 · 인터넷 라디오</p>
         </div>
       </div>
-      <button id="btnTrash" class="chip-btn" type="button" aria-label="숨긴 곡 보기">
-        숨긴 곡 <b id="hiddenCount">0</b>
-      </button>
+      <div class="topbar-actions">
+        <button id="btnInvite" class="chip-btn invite-chip" type="button" aria-label="온기 초대하기">
+          <svg class="ic" aria-hidden="true"><use href="#i-share"></use></svg>초대하기
+        </button>
+        <button id="btnTrash" class="chip-btn" type="button" aria-label="숨긴 곡 보기">
+          숨긴 곡 <b id="hiddenCount">0</b>
+        </button>
+      </div>
     </div>
 
     <!-- 지금 듣는 중 띠 (재생 중일 때만 표시) -->
@@ -342,12 +348,43 @@
     </div>
   </section>
 
+  <!-- ───────── 온기 초대하기 (링크 · QR) ───────── -->
+  <section class="invite-modal" id="inviteModal" hidden role="dialog" aria-modal="true" aria-labelledby="inviteTitle" aria-describedby="inviteNote">
+    <div class="invite-card">
+      <button class="icon-btn invite-x" id="inviteClose" type="button" aria-label="초대 창 닫기"><svg class="ic"><use href="#i-close"></use></svg></button>
+      <span class="invite-kicker">온기 초대하기</span>
+      <h2 id="inviteTitle">친구에게 온기를 전해 보세요</h2>
+      <p class="invite-desc">아래 링크나 QR 코드를 보내면 상대가 폰으로 바로 열 수 있어요.</p>
+
+      <div class="invite-link-box">
+        <span class="invite-label">초대 링크</span>
+        <p class="invite-link" id="inviteLink">https://ongimusic.github.io/ongi-music-radio/</p>
+      </div>
+
+      <div class="invite-qr-wrap">
+        <canvas id="inviteQr" class="invite-qr" role="img" aria-label="온기 플레이어 초대 QR 코드"></canvas>
+        <p class="invite-qr-cap">상대 폰 카메라로 찍어도 바로 열려요</p>
+      </div>
+
+      <div class="invite-actions">
+        <button id="inviteShare" class="gold-btn invite-btn" type="button" hidden>한 번에 보내기 <span class="invite-share-sub">링크 + QR</span></button>
+        <div class="invite-row">
+          <button id="inviteCopy" class="gold-btn invite-btn" type="button">링크 복사</button>
+          <button id="inviteSaveQr" class="pill-btn invite-btn" type="button">QR 이미지 저장</button>
+        </div>
+      </div>
+
+      <p class="invite-note" id="inviteNote">이 링크를 보내면 상대가 폰으로 바로 열 수 있어요. 처음 쓰는 분은 구글 로그인 뒤 승인을 기다립니다. 라디오는 로그인 없이 바로 들려요.</p>
+    </div>
+  </section>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <audio id="audio" preload="none" playsinline></audio>
 </div>
 
 <script src="vendor/hls.min.js"></script>
-<script src="app.js?v=21"></script>
+<script src="vendor/qrcode-generator.js"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>

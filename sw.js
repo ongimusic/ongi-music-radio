@@ -1,10 +1,10 @@
 /* 온기 플레이어 서비스 워커 — 앱 껍데기만 캐시(오프라인 대비). mp3(중계 Worker)와 외부 라디오는 건드리지 않는다. */
-const CACHE = 'onggi-shell-v23';
+const CACHE = 'onggi-shell-v24';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=21',
-  './app.js?v=21',
+  './styles.css?v=22',
+  './app.js?v=22',
   './privacy.html',
   './terms.html',
   './legal.css?v=1',
@@ -20,6 +20,7 @@ const ASSETS = [
   './img/characters/gangsan-lyrics-bg.jpg',
   './img/characters/hanseoa-lyrics-bg.jpg',
   './vendor/hls.min.js',
+  './vendor/qrcode-generator.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/favicon-32.png'

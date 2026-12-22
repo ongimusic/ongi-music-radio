@@ -884,3 +884,56 @@ body.guide-open{overflow:hidden}
   .login-guide,.login-guide-card{animation:none}
   .song-card.playing .play-btn{animation:none}
 }
+
+/* ── 온기 초대하기 (링크 · QR) ── */
+.topbar-actions{display:flex;align-items:center;gap:6px;flex:none}
+.invite-chip{border-color:rgba(255,190,120,.42);color:#ffe0b3;background:rgba(255,190,120,.12)}
+.invite-chip .ic{font-size:13px}
+body.invite-open{overflow:hidden}
+.invite-modal{
+  position:fixed;inset:0;z-index:96;display:flex;align-items:center;justify-content:center;
+  padding:14px calc(14px + env(safe-area-inset-right, 0px)) calc(14px + var(--safe-b)) calc(14px + env(safe-area-inset-left, 0px));
+  background:rgba(5,5,8,.76);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:fadeIn .22s ease;
+}
+.invite-card{
+  position:relative;width:100%;max-width:420px;max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);
+  overflow-y:auto;overscroll-behavior:contain;border-radius:26px;padding:24px 18px 18px;
+  background:linear-gradient(170deg,#1d1a22,#121117);border:1px solid rgba(255,190,120,.3);
+  box-shadow:0 30px 70px -24px rgba(0,0,0,.95), inset 0 1px 0 rgba(255,255,255,.1);
+  animation:guidePop .3s cubic-bezier(.22,.9,.24,1);
+  display:flex;flex-direction:column;gap:12px;text-align:center;
+}
+.invite-x{position:absolute;top:12px;right:12px;width:36px;height:36px}
+.invite-x .ic{font-size:17px}
+.invite-kicker{align-self:center;display:inline-flex;padding:4px 12px;border-radius:999px;font-size:11.5px;font-weight:750;letter-spacing:.12em;color:#ffd89a;background:rgba(255,190,120,.12);border:1px solid rgba(255,190,120,.32)}
+.invite-card h2{font-size:21px;font-weight:800;letter-spacing:-.02em;line-height:1.32;color:#fff4e3;padding:0 30px;word-break:keep-all}
+.invite-desc{font-size:14px;color:var(--muted);line-height:1.6;word-break:keep-all}
+.invite-link-box{display:flex;flex-direction:column;gap:5px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid var(--stroke);text-align:left}
+.invite-label{font-size:11.5px;font-weight:750;letter-spacing:.08em;color:#ffcf94}
+.invite-link{font-size:15px;font-weight:700;line-height:1.45;color:#fff2e2;word-break:break-all;user-select:all;-webkit-user-select:all}
+.invite-qr-wrap{display:flex;flex-direction:column;align-items:center;gap:8px}
+.invite-qr{width:min(240px,64vw);height:auto;aspect-ratio:1/1;border-radius:16px;background:#fff;box-shadow:0 14px 34px -16px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.14);image-rendering:pixelated}
+.invite-qr-cap{font-size:12.5px;color:var(--muted)}
+.invite-actions{display:flex;flex-direction:column;gap:8px}
+.invite-row{display:flex;gap:8px}
+.invite-row .invite-btn{flex:1;width:auto}
+.invite-btn{width:100%;justify-content:center;padding:14px 16px;font-size:15.5px;font-weight:750;border-radius:16px;min-height:50px}
+.invite-share-sub{font-size:11.5px;font-weight:700;opacity:.72;margin-left:2px}
+.invite-note{margin-top:2px;padding:11px 12px;border-radius:13px;font-size:13px;line-height:1.62;color:var(--muted);word-break:keep-all;background:rgba(255,190,120,.07);border:1px solid rgba(255,190,120,.2);text-align:left}
+@media (max-width:420px){
+  .topbar-row{padding-left:14px;padding-right:14px;gap:6px}
+  .topbar-actions{gap:5px}
+  .topbar-actions .chip-btn{padding:7px 10px;font-size:12px;gap:4px}
+  .brand-text p{font-size:9.5px;letter-spacing:.03em}
+}
+@media (max-width:350px){
+  .brand-text p{display:none}
+  .topbar-actions .chip-btn{padding:7px 8px;font-size:11.5px}
+}
+@media (max-height:700px){
+  .invite-card{padding:20px 16px 14px;gap:10px}
+  .invite-qr{width:min(200px,58vw)}
+}
+@media (prefers-reduced-motion:reduce){
+  .invite-modal,.invite-card{animation:none}
+}
