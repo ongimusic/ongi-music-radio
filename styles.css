@@ -978,3 +978,40 @@ body.version-open{overflow:hidden}
 @media (prefers-reduced-motion:reduce){
   .version-modal,.version-card{animation:none}
 }
+
+/* ── 관리자 ‘모두의 목록에서 삭제’ 버튼 ── */
+.hide-btn.admin-del{
+  width:auto;min-height:44px;padding:0 12px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;
+  color:#ffb2a0;background:rgba(255,110,85,.1);border:1px solid rgba(255,110,85,.34);
+}
+.hide-btn.admin-del .ic{font-size:16px}
+.hide-btn.admin-del .hide-btn-txt{font-size:11.5px;font-weight:750;white-space:nowrap;line-height:1}
+.hide-btn.admin-del:active{color:#fff;background:rgba(255,110,85,.24)}
+
+/* ── 숨긴 곡 시트: 관리자 삭제 구역 ── */
+.trash-group{margin:10px 0 2px;font-size:11.5px;font-weight:750;letter-spacing:.02em;color:#ffb2a0}
+.trash-group:first-child{margin-top:2px}
+.trash-group b{font-family:var(--num);font-weight:800;color:#ffd0a0}
+.trash-item.admin-del .t-info span{color:#ffb2a0}
+.restore-btn.server{color:#ffd0a0;background:rgba(255,190,120,.1);border-color:rgba(255,190,120,.34)}
+
+/* ── 확인 대화상자 ── */
+body.confirm-open{overflow:hidden}
+.confirm-modal{
+  position:fixed;inset:0;z-index:98;display:flex;align-items:center;justify-content:center;
+  padding:16px calc(16px + env(safe-area-inset-right, 0px)) calc(16px + var(--safe-b)) calc(16px + env(safe-area-inset-left, 0px));
+  background:rgba(5,5,8,.76);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:fadeIn .22s ease;
+}
+.confirm-card{
+  width:100%;max-width:380px;border-radius:26px;padding:22px 20px 18px;
+  background:linear-gradient(170deg,#1d1a22,#121117);border:1px solid rgba(255,190,120,.3);
+  box-shadow:0 30px 70px -24px rgba(0,0,0,.95), inset 0 1px 0 rgba(255,255,255,.1);
+  animation:guidePop .3s cubic-bezier(.22,.9,.24,1);
+}
+.confirm-kicker{display:inline-flex;padding:4px 12px;border-radius:999px;font-size:11.5px;font-weight:750;letter-spacing:.1em;color:#ffd89a;background:rgba(255,190,120,.12);border:1px solid rgba(255,190,120,.32)}
+.confirm-card h2{margin-top:10px;font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.32;color:#fff4e3;word-break:keep-all}
+.confirm-desc{margin-top:8px;font-size:13.5px;color:var(--muted);line-height:1.62;word-break:keep-all}
+.confirm-actions{display:flex;gap:8px;margin-top:18px}
+.confirm-actions button{flex:1;justify-content:center;padding:12px 14px;font-size:14.5px;font-weight:750;border-radius:16px;min-height:48px}
+.confirm-ok.danger{color:#fff3ea;background:linear-gradient(135deg,#ff7a5c,#e5482f);box-shadow:0 10px 24px -10px rgba(229,72,47,.8)}
+@media (prefers-reduced-motion:reduce){.confirm-modal,.confirm-card{animation:none}}

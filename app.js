@@ -35,7 +35,7 @@
 
   const state = {
     songs: [], radios: [], characters: {},
-    favs: new Set(), hidden: new Set(), radioFavs: new Set(),
+    favs: new Set(), hidden: new Set(), serverHidden: new Set(), radioFavs: new Set(),
     versionSel: {},
     filter: 'all',
     artist: 'all',       // 가수 필터: 'all' 또는 characters.json의 캐릭터 id
@@ -220,7 +220,8 @@
     shownVersions(s).forEach((v) => vocalMembers(v).forEach((m) => { if (m.name) parts.push(m.name); }));
     return normText(parts.filter(Boolean).join(' ')).includes(q);
   }
-  function visibleSongs() { return state.songs.filter((s) => !state.hidden.has(s.id)); }
+  // 보이지 않는 곡: 내 브라우저에서 숨긴 곡(state.hidden) + 관리자가 모두의 목록에서 삭제한 곡(state.serverHidden)
+  function visibleSongs() { return state.songs.filter((s) => !state.hidden.has(s.id) && !state.serverHidden.has(s.id)); }
   // 검색어·가수 필터만 적용한 목록 (분류 칩은 아직 보지 않음)
   function searchedSongs() {
     const q = queryNorm();
@@ -645,7 +646,15 @@
       el.textContent = `${state.songs.length}곡 · ${totalV}버전 · 즐겨찾기 ${favN}개`;
     }
   }
-  function updateHiddenCount() { $('#hiddenCount').textContent = String(state.hidden.size); }
+  function updateHiddenCount() {
+    // 일반 사용자는 내가 숨긴 곡 수, 관리자는 관리자 삭제 곡까지 합친 수(트리그 시트에 함께 뜨므로)
+    const ids = new Set(state.hidden);
+    if (isAdminUser()) state.serverHidden.forEach((id) => ids.add(id));
+    let n = 0;
+    ids.forEach((id) => { if (state.songs.some((s) => s.id === id)) n++; });
+    const el = $('#hiddenCount');
+    if (el) el.textContent = String(n);
+  }
 
   function renderChips() {
     // 분류 칩 숫자: 검색·가수 필터가 걸린 목록 기준
@@ -687,6 +696,7 @@
       const active = x.id === v.id;
       return `<button class="ver-pill ${active ? 'active' : ''}" type="button" data-act="ver" data-ver="${esc(x.id)}" aria-pressed="${active}">${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}${x.badge ? `<span class="draft">${esc(x.badge)}</span>` : ''}</button>`;
     }).join('');
+    const admin = isAdminUser();
     return `<article class="song-card ${isCur ? 'current' : ''} ${isCur && state.playing ? 'playing' : ''} ${isCur && !state.playing ? 'paused' : ''}" data-song="${esc(s.id)}" style="--a:${s.palette[0]};--b:${s.palette[1]}">
       <div class="song-top">
         <div class="cover">
@@ -704,7 +714,9 @@
       <div class="song-foot">
         <div class="vers" role="group" aria-label="버전 선택">${verHTML}</div>
         <div class="song-actions">
-          <button class="hide-btn" type="button" data-act="hide" aria-label="${esc(s.title)} 목록에서 숨기기"><svg class="ic"><use href="#i-trash"></use></svg></button>
+          ${admin
+            ? `<button class="hide-btn admin-del" type="button" data-act="hide" aria-label="${esc(s.title)} 모두의 목록에서 삭제" title="모두의 목록에서 삭제"><svg class="ic" aria-hidden="true"><use href="#i-globe-x"></use></svg><span class="hide-btn-txt">모두 삭제</span></button>`
+            : `<button class="hide-btn" type="button" data-act="hide" aria-label="${esc(s.title)} 목록에서 숨기기"><svg class="ic"><use href="#i-trash"></use></svg></button>`}
         </div>
       </div>
     </article>`;
@@ -790,19 +802,88 @@
     toast('보관함에 되살렸어요');
   }
 
-  // 숨긴 곡 시트
+  // ── 관리자(보스)의 ‘모두의 목록에서 삭제’ — 워커 USER_KV(meta:hidden-songs)에 기록한다 ──
+  // 일반 사용자·비로그인은 기존처럼 내 브라우저에서만 숨긴다(localStorage). 관리자만 서버 목록을 바꾼다.
+  function applyServerHidden(ids) {
+    const next = new Set((Array.isArray(ids) ? ids : []).filter((x) => typeof x === 'string'));
+    let changed = next.size !== state.serverHidden.size;
+    if (!changed) { for (const id of next) { if (!state.serverHidden.has(id)) { changed = true; break; } } }
+    state.serverHidden = next;
+    if (changed) {
+      updateHiddenCount();
+      renderSongs();
+      if ($('#trashSheet').classList.contains('open')) renderTrash();
+    }
+    return changed;
+  }
+  async function fetchServerHidden() {
+    try {
+      const res = await fetch(`${AUDIO_PROXY_BASE}/tracks/hidden`, { cache: 'no-store', credentials: 'omit' });
+      if (!res.ok) return;
+      const j = await res.json();
+      if (j && Array.isArray(j.ids)) applyServerHidden(j.ids);
+    } catch (e) { /* 못 받아도 앱은 그대로 동작(fail-open) */ }
+  }
+  async function handleHideClick(id) {
+    if (!isAdminUser()) { hideSong(id); return; }
+    const s = songById(id); if (!s) return;
+    const ok = await askConfirm({
+      kicker: '관리자 삭제',
+      title: '이 곡을 모두의 목록에서 삭제할까요?',
+      desc: `‘${s.title}’ 곡이 모든 사람의 보관함에서 사라져요. 지운 곡은 오른쪽 위 ‘숨긴 곡’에서 되살릴 수 있어요.`,
+      okLabel: '모두에게서 삭제', cancelLabel: '취소', danger: true
+    });
+    if (!ok) return;
+    await adminSetTrackHidden(id, true);
+  }
+  async function adminSetTrackHidden(id, hidden) {
+    const r = await api('/admin/tracks/hide', { method: 'POST', body: { id, hidden } });
+    if (!r.ok) {
+      if (r.status === 401) { refreshAuth(); toast('관리자 권한을 확인하지 못했어요'); return false; }
+      toast(hidden ? '삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요' : '되살리지 못했어요. 잠시 뒤 다시 시도해 주세요');
+      return false;
+    }
+    applyServerHidden(r.data.ids);
+    // 관리자 삭제·되살리기는 내 로컬 숨김과도 겹치지 않게 정리한다
+    if (state.hidden.has(id)) { state.hidden.delete(id); store.set('hidden', [...state.hidden]); }
+    updateHiddenCount();
+    renderSongs();
+    if ($('#trashSheet').classList.contains('open')) renderTrash();
+    toast(hidden
+      ? '모두의 목록에서 삭제했어요. ‘숨긴 곡’에서 되살릴 수 있어요'
+      : '모두의 목록에 되살렸어요');
+    return true;
+  }
+  // 숨긴 곡 시트 — 일반 사용자: 내가 숨긴 곡 / 관리자: 관리자 삭제 곡 + 내가 숨긴 곡
+  function trashItemHTML(s, adminDeleted) {
+    return `<div class="trash-item ${adminDeleted ? 'admin-del' : ''}" data-song="${esc(s.id)}">
+        <div class="t-cover" style="--a:${s.palette[0]};--b:${s.palette[1]}">${esc(s.title.slice(0, 1))}</div>
+        <div class="t-info"><b>${esc(s.title)}</b><span>${adminDeleted ? '관리자 삭제 · 모두의 목록에서 빠짐' : `${esc(s.category)} · ${shownVersions(s).length}버전`}</span></div>
+        <button class="restore-btn${adminDeleted ? ' server' : ''}" type="button" data-act="${adminDeleted ? 'restore-server' : 'restore'}">되살리기</button>
+      </div>`;
+  }
   function renderTrash() {
-    const hs = state.songs.filter((s) => state.hidden.has(s.id));
+    const admin = isAdminUser();
+    const sub = $('#trashSub');
+    if (sub) sub.textContent = admin
+      ? '관리자가 삭제한 곡과 내가 숨긴 곡을 되살릴 수 있어요'
+      : '목록에서 숨긴 노래를 되살릴 수 있어요';
+    const serverDel = admin ? state.songs.filter((s) => state.serverHidden.has(s.id)) : [];
+    const local = state.songs.filter((s) => state.hidden.has(s.id) && !serverDel.some((x) => x.id === s.id));
     const el = $('#trashList');
-    if (hs.length === 0) {
-      el.innerHTML = '<p class="sheet-empty">숨긴 노래가 없어요.<br>카드의 휴지통을 누르면 여기로 옮겨집니다.</p>';
+    if (serverDel.length === 0 && local.length === 0) {
+      el.innerHTML = `<p class="sheet-empty">숨긴 노래가 없어요.<br>${admin ? '카드의 ‘모두 삭제’를 누르면 여기로 옮겨집니다.' : '카드의 휴지통을 누르면 여기로 옮겨집니다.'}</p>`;
       return;
     }
-    el.innerHTML = hs.map((s) => `<div class="trash-item" data-song="${esc(s.id)}">
-        <div class="t-cover" style="--a:${s.palette[0]};--b:${s.palette[1]}">${esc(s.title.slice(0, 1))}</div>
-        <div class="t-info"><b>${esc(s.title)}</b><span>${esc(s.category)} · ${shownVersions(s).length}버전</span></div>
-        <button class="restore-btn" type="button" data-act="restore">되살리기</button>
-      </div>`).join('');
+    let html = '';
+    if (serverDel.length) {
+      html += `<p class="trash-group">관리자 삭제 <b>${serverDel.length}</b></p>` + serverDel.map((s) => trashItemHTML(s, true)).join('');
+    }
+    if (local.length) {
+      if (serverDel.length) html += `<p class="trash-group">내가 숨긴 곡 <b>${local.length}</b></p>`;
+      html += local.map((s) => trashItemHTML(s, false)).join('');
+    }
+    el.innerHTML = html;
   }
   function openTrash() {
     renderTrash();
@@ -810,12 +891,47 @@
     const sh = $('#trashSheet');
     sh.classList.add('open');
     sh.setAttribute('aria-hidden', 'false');
+    fetchServerHidden(); // 다른 곳에서 바뀐 관리자 삭제 목록을 맞춘다
   }
   function closeTrash() {
     $('#trashBackdrop').hidden = true;
     const sh = $('#trashSheet');
     sh.classList.remove('open');
     sh.setAttribute('aria-hidden', 'true');
+  }
+
+  // ── 확인 대화상자 — 관리자 삭제처럼 되돌리기 어려운 동작 앞에 한 번 묻는다 ──
+  let confirmResolver = null;
+  let confirmReturnFocus = null;
+  function askConfirm(opts) {
+    const o = opts || {};
+    const modal = $('#confirmModal');
+    if (!modal) return Promise.resolve(window.confirm(o.title || '확인'));
+    if (confirmResolver) { const prev = confirmResolver; confirmResolver = null; prev(false); }
+    $('#confirmKicker').textContent = o.kicker || '확인';
+    $('#confirmTitle').textContent = o.title || '확인';
+    $('#confirmDesc').textContent = o.desc || '';
+    const okBtn = $('#confirmOk'), cancelBtn = $('#confirmCancel');
+    okBtn.textContent = o.okLabel || '확인';
+    cancelBtn.textContent = o.cancelLabel || '취소';
+    okBtn.classList.toggle('danger', !!o.danger);
+    confirmReturnFocus = document.activeElement;
+    modal.hidden = false;
+    document.body.classList.add('confirm-open');
+    // 실수로 지우지 않게 ‘취소’에 먼저 초점을 둔다
+    try { cancelBtn.focus({ preventScroll: true }); } catch (e) { try { cancelBtn.focus(); } catch (e2) {} }
+    return new Promise((resolve) => { confirmResolver = resolve; });
+  }
+  function resolveConfirm(ok) {
+    const modal = $('#confirmModal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    document.body.classList.remove('confirm-open');
+    const r = confirmResolver; confirmResolver = null;
+    if (confirmReturnFocus && typeof confirmReturnFocus.focus === 'function') {
+      try { confirmReturnFocus.focus({ preventScroll: true }); } catch (e) {}
+    }
+    if (r) r(!!ok);
   }
 
   // ═════════ 라디오 튜너 UI ═════════
@@ -1028,7 +1144,18 @@
   }
 
   // ── 화면 상태: 승인 전에는 노래 대신 게이트 카드 ──
+  let adminCardsRendered = false;
+  function syncAdminCardUI() {
+    const admin = isAdminUser();
+    if (admin === adminCardsRendered) return;
+    adminCardsRendered = admin;
+    if (state.songs.length) renderSongs();
+    updateHiddenCount();
+    if ($('#trashSheet') && $('#trashSheet').classList.contains('open')) renderTrash();
+    if (admin) fetchServerHidden();
+  }
   function refreshAuthUI(note) {
+    syncAdminCardUI();
     const gate = $('#authGate'), body = $('#libraryBody');
     if (!gate || !body) return;
     const ok = canPlaySongs();
@@ -2395,7 +2522,7 @@
       if (!actEl) return;
       const act = actEl.dataset.act;
       if (act === 'fav') { toggleFav(id); return; }
-      if (act === 'hide') { hideSong(id); return; }
+      if (act === 'hide') { handleHideClick(id); return; }
       if (act === 'ver') { selectVersion(id, actEl.dataset.ver); return; }
       if (act === 'play') {
         if (state.mode === 'song' && state.songId === id) togglePlay();
@@ -2422,9 +2549,10 @@
     $('#trashClose').addEventListener('click', closeTrash);
     $('#trashBackdrop').addEventListener('click', closeTrash);
     $('#trashList').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-act="restore"]'); if (!b) return;
+      const b = e.target.closest('[data-act]'); if (!b) return;
       const item = b.closest('.trash-item'); if (!item) return;
-      restoreSong(item.dataset.song);
+      if (b.dataset.act === 'restore') restoreSong(item.dataset.song);
+      else if (b.dataset.act === 'restore-server') adminSetTrackHidden(item.dataset.song, false);
     });
 
     // 온기 초대하기 (상단 버튼 · 링크 복사 · QR 저장 · 한 번에 보내기)
@@ -2595,6 +2723,21 @@
     });
     $('#fbText').addEventListener('input', updateFbCount);
     $('#fbForm').addEventListener('submit', submitFeedback);
+
+    // 확인 대화상자 (관리자 삭제 앞에 한 번 묻는다)
+    $('#confirmOk').addEventListener('click', () => resolveConfirm(true));
+    $('#confirmCancel').addEventListener('click', () => resolveConfirm(false));
+    $('#confirmModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) resolveConfirm(false); });
+    document.addEventListener('keydown', (e) => {
+      const modal = $('#confirmModal');
+      if (!modal || modal.hidden) return;
+      if (e.key === 'Escape') { e.preventDefault(); resolveConfirm(false); return; }
+      if (e.key !== 'Tab') return;
+      const f = $$('button:not([hidden])', modal).filter((el) => el.offsetParent !== null); if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
     $('#adminUsers').addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]'); if (!b) return;
       const row = b.closest('.admin-user'); if (!row) return;
@@ -2651,20 +2794,26 @@
   // ═════════ 시작 ═════════
   async function boot() {
     loadStore();
-    let data, chars = null;
+    let data, chars = null, hiddenIds = null;
     try {
-      const [resSongs, resChars] = await Promise.all([
+      const [resSongs, resChars, resHidden] = await Promise.all([
         fetch('data/tracks.json', { cache: 'no-cache' }),
-        fetch('data/characters.json', { cache: 'no-cache' }).catch(() => null)
+        fetch('data/characters.json', { cache: 'no-cache' }).catch(() => null),
+        // 관리자가 모두의 목록에서 삭제한 곡 목록 — 못 받아도 앱은 그대로 동작한다(fail-open)
+        fetch(`${AUDIO_PROXY_BASE}/tracks/hidden`, { cache: 'no-store', credentials: 'omit' }).catch(() => null)
       ]);
       data = await resSongs.json();
       if (resChars && resChars.ok) { try { chars = await resChars.json(); } catch (e) {} }
+      if (resHidden && resHidden.ok) {
+        try { const hj = await resHidden.json(); if (hj && Array.isArray(hj.ids)) hiddenIds = hj.ids; } catch (e) {}
+      }
     } catch (e) {
       $('#libSummary').textContent = '노래 목록을 불러오지 못했어요. 인터넷 연결을 확인한 뒤 새로고침해 주세요.';
       return;
     }
     state.characters = (chars && chars.characters) || {};
     state.songs = data.songs || [];
+    if (hiddenIds) state.serverHidden = new Set(hiddenIds.filter((x) => typeof x === 'string'));
     // 외부 중계에 기대는 채널처럼 hidden 처리한 라디오는 목록에서 뺀다(데이터에는 남겨 둔다).
     state.radios = (data.radios || []).filter((r) => !r.hidden);
     sanitizeStore();
@@ -2699,6 +2848,7 @@
       if (document.hidden) return;
       if (auth.session) refreshAuth({ silent: true });
       if (canPlaySongs()) fetchAudioToken();
+      fetchServerHidden();
     });
     // 대기 중에는 30초마다, 승인된 뒤에는 2분마다 승인 상태를 다시 확인한다.
     setInterval(() => {

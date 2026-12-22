@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="온기 플레이어">
-<link rel="stylesheet" href="styles.css?v=23">
+<link rel="stylesheet" href="styles.css?v=24">
 </head>
 <body>
 
@@ -26,6 +26,7 @@
   <symbol id="i-next" viewBox="0 0 24 24"><path d="M18.4 5H16v14h2.4zM5 5.4v13.2L14.8 12z"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.4l2.7 5.5 6.1.9-4.4 4.3 1 6-5.4-2.8-5.4 2.8 1-6-4.4-4.3 6.1-.9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M9.4 7V4.6h5.2V7M7 7l.8 12.4h8.4L17 7"/><path d="M10.2 10.6v5.6M13.8 10.6v5.6"/></g></symbol>
+  <symbol id="i-globe-x" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.2"/><path d="M4.2 12h15.6M12 3.8c2.3 2.3 3.4 5.1 3.4 8.2s-1.1 5.9-3.4 8.2c-2.3-2.3-3.4-5.1-3.4-8.2s1.1-5.9 3.4-8.2z"/><path d="M5.6 5.6l12.8 12.8"/></g></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9.2l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-lyrics" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7.5h14M5 12h10.5M5 16.5h7.5"/></g></symbol>
   <symbol id="i-lib" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14.5v-5M8 18V6M12 15.2V8.8M16 19.5V4.5M20 14.5v-5"/></g></symbol>
@@ -398,6 +399,19 @@
     </div>
   </section>
 
+  <!-- ───────── 확인 대화상자 (관리자 삭제 앞에 한 번 묻는다) ───────── -->
+  <section class="confirm-modal" id="confirmModal" hidden role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmDesc">
+    <div class="confirm-card">
+      <span class="confirm-kicker" id="confirmKicker">확인</span>
+      <h2 id="confirmTitle">확인</h2>
+      <p id="confirmDesc" class="confirm-desc"></p>
+      <div class="confirm-actions">
+        <button id="confirmCancel" class="pill-btn" type="button">취소</button>
+        <button id="confirmOk" class="gold-btn confirm-ok" type="button">확인</button>
+      </div>
+    </div>
+  </section>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <audio id="audio" preload="none" playsinline></audio>
@@ -405,6 +419,6 @@
 
 <script src="vendor/hls.min.js"></script>
 <script src="vendor/qrcode-generator.js"></script>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>
