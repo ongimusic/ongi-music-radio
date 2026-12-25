@@ -26,6 +26,7 @@
   // 새 버전을 낼 때는 아래 CHANGELOG 맨 앞에 { version, date, items } 항목 하나만 추가한다.
   // 앱 현재 버전(APP_VERSION)·푸터의 버전 표시·업데이트 안내 팝업이 모두 이 배열 하나를 본다.
   const CHANGELOG = [
+    { version: 3, date: '2026-12-25', items: ['크리스마스 캐롤 7곡 추가 (강산·한서아·이든·하루·서성훈·차은주·단체곡 — 제미나이 AI 생성)', '가수 필터에 한서아·서성훈·차은주·단체곡 추가'] },
     { version: 2, date: '2026-12-25', items: ['새 노래 「올 한 해, 고생했어」(강산) 두 가지 버전 추가'] },
     { version: 1, date: '2026-12-22', items: ['첫 버전 공개'] }
   ];
@@ -101,7 +102,7 @@
   // 보컬 캐릭터 — tracks.json 버전의 `vocal` 은 characters.json 의 캐릭터 id(eiden · haru …).
   // 값이 배열이면 듀엣(두 사람 사진을 나란히). 예전 데이터처럼 이름('이든')이 오거나
   // characters.json 을 못 불러와도 이름만이라도 보이게 안전하게 처리한다.
-  const VOCAL_FALLBACK_NAME = { eiden: '이든', haru: '하루', gangsan: '강산' };
+  const VOCAL_FALLBACK_NAME = { eiden: '이든', haru: '하루', gangsan: '강산', hanseoa: '한서아', seoseonghun: '서성훈', chaeunju: '차은주', group: '단체곡' };
   function vocalTokens(v) {
     if (!v) return [];
     const raw = v.vocal;
@@ -535,8 +536,8 @@
     }
     const curEl = $('#lyCur');
     if (!lyricEntries.length) {
-      // timedLyrics 가 없는 초안 버전: 자막 줄 대신 안내만 (배경 화보는 그대로)
-      if (curEl) { curEl.textContent = '이 곡은 자막 준비 중이에요'; curEl.classList.add('note'); }
+      // timedLyrics 가 없는 버전(초안 · 가사 미등록 AI 생성 음원): 자막 줄 대신 안내만 (배경 화보는 그대로)
+      if (curEl) { curEl.textContent = v.lyricsNote || '이 곡은 자막 준비 중이에요'; curEl.classList.add('note'); }
       return;
     }
     requestAnimationFrame(() => updateLyrics(true));
@@ -2330,10 +2331,16 @@
     $('#lyricsVer').textContent = `${vocalText(v) ? vocalText(v) + ' · ' : ''}${v.label} 버전${v.sub ? ' · ' + v.sub : ''}`;
     // 보컬 캐릭터 화보 뒷배경(하루·이든·강산). 미상이면 has-bg 를 빼 기존 어두운 배경으로 둔다.
     applyLyricsBg($('#lyricsPanel'), lyricsBackground(v));
-    $('#lyricsBody').innerHTML = v.lyrics.map((sec) => {
-      const chorus = sec.label.includes('후렴') ? 'chorus' : '';
-      return `<div class="ly-sec ${chorus}"><span class="ly-label">${esc(sec.label)}</span>${sec.lines.map((l) => `<p class="ly-line">${esc(l)}</p>`).join('')}</div>`;
-    }).join('');
+    const lyricSecs = Array.isArray(v.lyrics) ? v.lyrics : [];
+    if (!lyricSecs.length) {
+      // 가사 원본이 없는 버전(제미나이 AI 생성 캐럴 등): 빈 화면 대신 안내 문구
+      $('#lyricsBody').innerHTML = `<div class="ly-sec"><p class="ly-line">${esc(v.lyricsNote || '가사 미등록')}</p></div>`;
+    } else {
+      $('#lyricsBody').innerHTML = lyricSecs.map((sec) => {
+        const chorus = sec.label.includes('후렴') ? 'chorus' : '';
+        return `<div class="ly-sec ${chorus}"><span class="ly-label">${esc(sec.label)}</span>${sec.lines.map((l) => `<p class="ly-line">${esc(l)}</p>`).join('')}</div>`;
+      }).join('');
+    }
     $('#lyricsBody').scrollTop = 0;
   }
   function openLyrics() {
