@@ -23,17 +23,22 @@
   };
 
   // ── 버전 · 업데이트 내역 ──
-  // 새 버전을 낼 때는 아래 CHANGELOG 맨 앞에 { version, date, items } 항목 하나만 추가한다.
+  // 버전은 기능이 바뀔 때만 올린다. 새 버전을 낼 때는 아래 CHANGELOG 맨 앞에 { version, date, items } 항목 하나만 추가한다.
   // 앱 현재 버전(APP_VERSION)·푸터의 버전 표시·업데이트 안내 팝업이 모두 이 배열 하나를 본다.
+  // 노래 추가·교체는 버전을 올리지 않고 아래 NEW_SONGS(새 노래 소식)에만 적는다.
   const CHANGELOG = [
-    { version: 5, date: '2026-12-28', items: ['온기 하우스 캐릭터 6곡 오리지널 추가 (서성훈·차은주·강산·한서아·이든·하루 — 비서실장 AI 생성)', '새 노래마다 오리지널 가사·캐릭터 보컬 표기'] },
-    { version: 4, date: '2026-12-25', items: ['서성훈·차은주 캐롤을 새 v2 음원으로 교체'] },
-    { version: 3, date: '2026-12-25', items: ['크리스마스 캐롤 7곡 추가 (강산·한서아·이든·하루·서성훈·차은주·단체곡 — 제미나이 AI 생성)', '가수 필터에 한서아·서성훈·차은주·단체곡 추가'] },
-    { version: 2, date: '2026-12-25', items: ['새 노래 「올 한 해, 고생했어」(강산) 두 가지 버전 추가'] },
+    { version: 2, date: '2026-12-29', items: ['관리자(온기 운영자)가 곡을 모두의 목록에서 삭제하고 ‘숨긴 곡’에서 되살리기 — 삭제 전에 확인 창을 한 번 거쳐요', '가사가 없는 곡은 가사 화면과 자막에 안내 문구가 나와요'] },
     { version: 1, date: '2026-12-22', items: ['첫 버전 공개'] }
+  ];
+  // ── 새 노래 소식 (버전 번호 없음) ──
+  // 노래가 추가되면 아래 맨 앞에 { date, items } 항목만 추가한다. 처음 보는 소식이 있으면 가벼운 안내 팝업으로 알려 준다.
+  const NEW_SONGS = [
+    { date: '2026-12-28', items: ['「어른이 된다는 건」(강산)', '「일단 뛰어」(이든)', '「천천히 떠올라」(하루)'] },
+    { date: '2026-12-25', items: ['「올 한 해, 고생했어」(강산) 두 가지 버전'] }
   ];
   const APP_VERSION = CHANGELOG.reduce((m, e) => Math.max(m, e.version), 0);
   const VERSION_SEEN_KEY = 'versionSeen'; // 사용자가 마지막으로 확인한 버전(숫자)
+  const SONGS_SEEN_KEY = 'songsSeen';     // 사용자가 마지막으로 확인한 새 노래 소식 날짜('YYYY-MM-DD')
 
   const audio = $('#audio');
 
@@ -191,20 +196,30 @@
   const normText = (s) => String(s == null ? '' : s).toLowerCase().replace(/\s+/g, '');
   const queryNorm = () => normText(state.query);
 
-  // 가수(보컬 캐릭터) 목록 — characters.json에서 자동으로 만든다. 새 캐릭터(한서아 등)가
-  // characters.json에 추가되면 필터에 저절로 나타난다. 곡에만 있는 보컬 토큰도 뒤에 붙인다.
+  // 가수(보컬 캐릭터) 목록 — characters.json에서 자동으로 만든다. 새 캐릭터가 characters.json에 추가되면
+  // 필터에 저절로 나타난다. 곡이 하나도 없는 캐릭터는 칩을 만들지 않는다(곡을 지운 뒤 빈 칩이 남지 않게).
+  // 곡에만 있는 보컬 토큰도 뒤에 붙인다.
   function artistOptions() {
     const chars = state.characters || {};
+    const songTokens = new Set();
+    state.songs.forEach((s) => shownVersions(s).forEach((v) => vocalTokens(v).forEach((tok) => songTokens.add(tok))));
+    const used = new Set();
+    songTokens.forEach((tok) => {
+      if (Object.prototype.hasOwnProperty.call(chars, tok)) { used.add(tok); return; }
+      const hit = Object.keys(chars).find((k) => chars[k] && chars[k].name === tok);
+      used.add(hit || tok);
+    });
     const out = [];
     Object.keys(chars).forEach((k) => {
+      if (!used.has(k)) return; // 이 캐릭터로 부른 곡이 없으면 칩을 만들지 않는다
       const c = chars[k] || {};
       out.push({ id: k, name: c.name || VOCAL_FALLBACK_NAME[k] || k });
     });
-    state.songs.forEach((s) => shownVersions(s).forEach((v) => vocalTokens(v).forEach((tok) => {
-      if (out.some((a) => a.id === tok || a.name === tok)) return;
+    used.forEach((tok) => {
+      if (out.some((a) => a.id === tok)) return;
       const c = findCharacter(tok);
       out.push({ id: tok, name: (c && c.name) || VOCAL_FALLBACK_NAME[tok] || tok });
-    })));
+    });
     return out;
   }
   function sanitizeArtist() {
@@ -1266,31 +1281,44 @@
     const gate = $('#authGate');
     if (loginGuideAutoShown) return;
     const verModal = $('#versionModal');
-    if (verModal && !verModal.hidden) return; // 업데이트 안내 팝업을 닫은 뒤에 띄운다
+    if (verModal && !verModal.hidden) return; // 업데이트 안내·새 노래 소식 팝업을 닫은 뒤에 띄운다
     loginGuideAutoShown = true;
     if (auth.session || !gate || gate.hidden || loginGuideSeen()) return;
     openLoginGuide();
   }
 
-  // ── 버전 표시 · 업데이트 안내 팝업 ──
+  // ── 버전 표시 · 업데이트 안내 팝업 · 새 노래 소식 팝업 ──
   // 로그인 게이트 화면·로그인 후 화면 어느 쪽에서도 boot()에서 로그인 상태와 상관없이 띄운다.
-  //  · 저장된 "이미 본 버전"이 없으면 현재 버전을 팝업 없이 조용히 기록만 한다(첫 방문·버전 1).
+  //  · 저장된 "이미 본 버전"이 없으면 현재 버전과 새 노래 소식을 팝업 없이 조용히 기록만 한다(첫 방문).
   //  · 저장값보다 현재 버전이 높으면 "버전 N 업데이트" 팝업을 띄우고, 닫으면 본 버전을 저장한다.
-  //  · 푸터의 버전 버튼을 누르면 같은 모달로 전체 업데이트 내역을 연다(이때는 본 버전을 바꾸지 않는다).
+  //  · 확인하지 않은 새 노래 소식(NEW_SONGS)이 있으면 버전 번호 없는 "새 노래가 추가됐어요" 팝업을 띄운다(닫으면 본 날짜를 저장).
+  //  · 푸터의 버전 버튼을 누르면 같은 모달로 전체 업데이트 내역을 연다(버전별 기능 + 새 노래 소식, 이때는 본 버전을 바꾸지 않는다).
   let versionReturnFocus = null;
-  let versionModalMode = null; // 'notice' | 'history'
+  let versionModalMode = null; // 'notice' | 'songs' | 'history'
   const changelogNewestFirst = () => CHANGELOG.slice().sort((a, b) => b.version - a.version);
+  const newSongsNewestFirst = () => NEW_SONGS.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const latestNewSongDate = () => { const list = newSongsNewestFirst(); return list.length ? String(list[0].date) : null; };
   const versionLabel = (n) => '버전 ' + n;
   const versionDateText = (d) => String(d || '').replace(/-/g, '.');
 
-  function renderChangelogGroups(entries, withHead) {
+  // 버전 그룹(withHead → '버전 N' 배지)과 새 노래 소식 그룹(배지 없음 · 날짜만)이 같은 모양을 쓴다.
+  function renderNoticeGroups(entries, withHead, badgeFn) {
     return entries.map((e) => {
+      const badge = withHead && badgeFn ? badgeFn(e) : '';
       const head = '<div class="version-group-head">'
-        + (withHead ? '<span class="version-badge">' + esc(versionLabel(e.version)) + '</span>' : '')
+        + (badge ? '<span class="version-badge">' + esc(badge) + '</span>' : '')
         + '<span class="version-date">' + esc(versionDateText(e.date)) + '</span></div>';
       const items = (e.items || []).map((t) => '<li>' + esc(t) + '</li>').join('');
       return '<div class="version-group">' + head + '<ul class="version-items">' + items + '</ul></div>';
     }).join('');
+  }
+
+  function showVersionModal(modal) {
+    versionReturnFocus = document.activeElement;
+    modal.hidden = false;
+    document.body.classList.add('version-open');
+    const ok = $('#versionOk');
+    if (ok) { try { ok.focus({ preventScroll: true }); } catch (e) { try { ok.focus(); } catch (e2) {} } }
   }
 
   function openVersionNotice(unseen) {
@@ -1301,13 +1329,22 @@
     $('#versionKicker').textContent = '업데이트 안내';
     $('#versionTitle').textContent = versionLabel(top.version) + ' 업데이트';
     $('#versionDesc').textContent = unseen.length > 1 ? '확인하지 않은 업데이트 내용을 모두 보여 드려요.' : '이번 버전에서 달라진 내용이에요.';
-    $('#versionList').innerHTML = renderChangelogGroups(unseen, unseen.length > 1);
+    $('#versionList').innerHTML = renderNoticeGroups(unseen, unseen.length > 1, (e) => versionLabel(e.version));
     $('#versionOk').textContent = '확인';
-    versionReturnFocus = document.activeElement;
-    modal.hidden = false;
-    document.body.classList.add('version-open');
-    const ok = $('#versionOk');
-    if (ok) { try { ok.focus({ preventScroll: true }); } catch (e) { try { ok.focus(); } catch (e2) {} } }
+    showVersionModal(modal);
+  }
+
+  // 새 노래 소식 팝업 — 버전 번호 없이, 추가된 노래 이름만 보여 준다.
+  function openSongNotice(unseen) {
+    const modal = $('#versionModal');
+    if (!modal) return;
+    versionModalMode = 'songs';
+    $('#versionKicker').textContent = '새 노래 소식';
+    $('#versionTitle').textContent = '새 노래가 추가됐어요';
+    $('#versionDesc').textContent = '새로 들어온 노래를 확인해 보세요.';
+    $('#versionList').innerHTML = renderNoticeGroups(unseen, false);
+    $('#versionOk').textContent = '확인';
+    showVersionModal(modal);
   }
 
   function openVersionHistory() {
@@ -1316,30 +1353,48 @@
     versionModalMode = 'history';
     $('#versionKicker').textContent = '업데이트 내역';
     $('#versionTitle').textContent = '온기 플레이어 업데이트 내역';
-    $('#versionDesc').textContent = '버전별로 달라진 내용을 모아 두었습니다.';
-    $('#versionList').innerHTML = renderChangelogGroups(changelogNewestFirst(), true);
+    $('#versionDesc').textContent = '기능이 바뀔 때만 버전이 올라갑니다. 새 노래 소식은 버전과 따로 모아 두었어요.';
+    const verHTML = renderNoticeGroups(changelogNewestFirst(), true, (e) => versionLabel(e.version));
+    const songHTML = NEW_SONGS.length
+      ? '<p class="version-desc" role="heading" aria-level="3">새 노래 소식</p>' + renderNoticeGroups(newSongsNewestFirst(), false)
+      : '';
+    $('#versionList').innerHTML = verHTML + songHTML;
     $('#versionOk').textContent = '닫기';
-    versionReturnFocus = document.activeElement;
-    modal.hidden = false;
-    document.body.classList.add('version-open');
-    const ok = $('#versionOk');
-    if (ok) { try { ok.focus({ preventScroll: true }); } catch (e) { try { ok.focus(); } catch (e2) {} } }
+    showVersionModal(modal);
+  }
+
+  // 확인하지 않은 새 노래 소식 — 저장한 날짜(songsSeen)보다 뒤에 추가된 항목
+  function unseenSongEntries() {
+    const list = newSongsNewestFirst();
+    if (!list.length) return [];
+    const saved = store.get(SONGS_SEEN_KEY, null);
+    const seen = (typeof saved === 'string' && saved) ? saved : null;
+    if (seen == null) return list; // 소식 기록이 없는 기존 사용자에게는 지금까지의 소식을 모두 보여 준다
+    return list.filter((e) => String(e.date) > seen);
   }
 
   function closeVersionModal(save) {
     const modal = $('#versionModal');
     if (!modal || modal.hidden) return;
-    const wasNotice = versionModalMode === 'notice';
+    const mode = versionModalMode;
     modal.hidden = true;
     versionModalMode = null;
     document.body.classList.remove('version-open');
-    if (wasNotice && save !== false) store.set(VERSION_SEEN_KEY, APP_VERSION);
+    if (save !== false && mode === 'notice') store.set(VERSION_SEEN_KEY, APP_VERSION);
+    if (save !== false && mode === 'songs') { const latest = latestNewSongDate(); if (latest) store.set(SONGS_SEEN_KEY, latest); }
     const back = versionReturnFocus;
     versionReturnFocus = null;
     if (back && typeof back.focus === 'function' && document.contains(back)) {
       try { back.focus({ preventScroll: true }); } catch (e) {}
     }
-    if (wasNotice) maybeAutoLoginGuide();
+    if (mode === 'notice' || mode === 'songs') {
+      // 기능 안내를 닫으면 확인하지 않은 새 노래 소식을 이어서 보여 주고, 그것도 없으면 로그인 안내로 넘어간다.
+      if (mode === 'notice' && save !== false) {
+        const unseenSongs = unseenSongEntries();
+        if (unseenSongs.length) { openSongNotice(unseenSongs); return; }
+      }
+      maybeAutoLoginGuide();
+    }
   }
 
   function initVersionUI() {
@@ -1351,19 +1406,22 @@
     const saved = store.get(VERSION_SEEN_KEY, null);
     const seen = (typeof saved === 'number' && isFinite(saved)) ? saved : null;
     if (seen == null) {
-      // 처음 온 사람: 지금 버전을 조용히 기록만 한다(팝업 없음).
+      // 처음 온 사람: 지금 버전과 새 노래 소식을 조용히 기록만 한다(팝업 없음).
       store.set(VERSION_SEEN_KEY, APP_VERSION);
+      const latest = latestNewSongDate();
+      if (latest) store.set(SONGS_SEEN_KEY, latest);
       return;
     }
     if (seen > APP_VERSION) {
       // 저장값이 현재 버전보다 높으면 현재 버전으로 맞춘다(버전을 되돌릴 때 등).
       store.set(VERSION_SEEN_KEY, APP_VERSION);
-      return;
-    }
-    if (APP_VERSION > seen) {
+    } else if (APP_VERSION > seen) {
       const unseen = changelogNewestFirst().filter((e) => e.version > seen);
-      if (unseen.length) openVersionNotice(unseen);
+      if (unseen.length) { openVersionNotice(unseen); return; }
     }
+    // 기능 안내가 없으면 새 노래 소식(있으면)을 띄운다.
+    const unseenSongs = unseenSongEntries();
+    if (unseenSongs.length) openSongNotice(unseenSongs);
   }
 
   // ── 온기 초대하기 (초대 링크 · QR · 한 번에 보내기) ──
